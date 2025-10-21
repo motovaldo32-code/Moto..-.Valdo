@@ -1,0 +1,854 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Moto Valdo | Condutor e Passageiro</title>
+    <!-- Configurações PWA -->
+    <link rel="manifest" href="manifest.json">
+    <meta name="theme-color" content="#FF8C00">
+    <!-- Ícones de acordo com o upload (Nomes de arquivos originais) -->
+    <link rel="apple-touch-icon" href="Aple-touch-icon.png">
+    <link rel="icon" type="image/png" sizes="192x192" href="Icon.192.png">
+
+    <!-- Tailwind CSS CDN para Estilização Responsiva -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* Estilos customizados e específicos */
+        :root {
+            --primary: #FF8C00; /* Laranja principal */
+            --secondary: #3B82F6; /* Azul secundário */
+            --bg-light: #F3F4F6;
+            --bg-dark: #1F2937;
+        }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: var(--bg-light);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+        }
+
+        /* Container principal para responsividade */
+        #app-container {
+            width: 100%;
+            max-width: 420px; /* Largura típica de celular */
+            min-height: 100vh;
+            background-color: white;
+            box-shadow: 0 0 20px rgba(0, 0, 0, 0.1);
+            display: flex;
+            flex-direction: column;
+        }
+
+        .header-logo {
+            background-color: var(--primary);
+            padding: 1rem;
+            text-align: center;
+            color: white;
+            font-size: 1.5rem;
+            font-weight: bold;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+        }
+
+        /* Estilo do botão primário */
+        .btn-primary {
+            background-color: var(--primary);
+            color: white;
+            transition: background-color 0.3s;
+        }
+        .btn-primary:hover {
+            background-color: #E67E00; /* Laranja mais escuro */
+        }
+
+        /* Estilo do mapa (Leaflet) */
+        #map {
+            height: 100vh; /* Ocupa a altura restante da tela */
+            width: 100%;
+            border-radius: 0.5rem;
+            z-index: 1;
+        }
+        
+        /* Oculta os conteúdos que não estão ativos */
+        .hidden-view {
+            display: none !important;
+        }
+
+        /* Inputs de formulário para DDD e CPF/CNH */
+        input[type="tel"], input[type="text"], input[type="password"] {
+            border: 1px solid #D1D5DB;
+            padding: 0.75rem;
+            border-radius: 0.5rem;
+            width: 100%;
+            box-sizing: border-box;
+        }
+        
+        /* Estilo para a mensagem de carregamento/modal */
+        #loading-modal, #message-modal {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0, 0, 0, 0.7);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+        }
+
+        #loading-content, #message-content {
+            background: white;
+            padding: 2rem;
+            border-radius: 1rem;
+            text-align: center;
+            box-shadow: 0 10px 15px rgba(0, 0, 0, 0.3);
+        }
+
+        /* Ícone de Condutor (Moto) */
+        .leaflet-marker-icon.driver-icon {
+            /* Usando um ícone simples para o condutor */
+            background-color: var(--primary);
+            border-radius: 50%;
+            width: 30px !important;
+            height: 30px !important;
+            line-height: 30px;
+            text-align: center;
+            color: white;
+            font-weight: bold;
+            border: 2px solid white;
+        }
+
+    </style>
+    <!-- Leaflet CSS para o Mapa -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+        integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
+        crossorigin=""/>
+</head>
+<body>
+    <div id="app-container" class="relative">
+        
+        <!-- Modal de Carregamento e Mensagens -->
+        <div id="loading-modal" class="hidden-view">
+            <div id="loading-content">
+                <svg class="animate-spin -ml-1 mr-3 h-8 w-8 text-blue-500 inline-block" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                    <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                    <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                </svg>
+                <p class="mt-2 text-gray-700" id="loading-text">Aguarde...</p>
+            </div>
+        </div>
+        
+        <div id="message-modal" class="hidden-view">
+            <div id="message-content">
+                <p class="text-lg font-semibold text-gray-800" id="message-text"></p>
+                <button onclick="closeModal()" class="mt-4 px-4 py-2 rounded-lg btn-primary shadow-md">OK</button>
+            </div>
+        </div>
+
+        <!-- Cabeçalho (Fixo no topo) -->
+        <header class="header-logo flex justify-center items-center">
+            <!-- Usando o nome da logo que foi enviada -->
+                        <h1 class="ml-2">Moto Valdo</h1>
+        </header>
+
+        <!-- 1. Tela de Escolha de Perfil -->
+        <section id="role-view" class="p-6 flex flex-col items-center justify-center space-y-4 h-full flex-grow">
+            <h2 class="text-xl font-bold text-gray-800 mb-6">Você é Condutor ou Passageiro?</h2>
+            <button onclick="selectRole('Condutor')" class="btn-primary w-full py-3 rounded-lg text-lg font-medium shadow-md transition-transform transform hover:scale-105">
+                Sou Condutor
+            </button>
+            <button onclick="selectRole('Passageiro')" class="bg-gray-200 text-gray-800 w-full py-3 rounded-lg text-lg font-medium shadow-md transition-transform transform hover:bg-gray-300 hover:scale-105">
+                Sou Passageiro
+            </button>
+            <button onclick="showLogin()" class="text-sm text-gray-500 mt-4 underline">Já tenho conta. Fazer Login</button>
+        </section>
+
+        <!-- 2. Tela de Login -->
+        <section id="login-view" class="p-6 hidden-view flex flex-col justify-center h-full flex-grow">
+            <h2 class="text-2xl font-bold text-gray-800 mb-6 text-center">Acesse sua Conta</h2>
+            <input type="text" id="login-email" placeholder="Seu E-mail" class="mb-4">
+            <input type="password" id="login-password" placeholder="Sua Senha" class="mb-6">
+            <button onclick="handleLogin()" class="btn-primary w-full py-3 rounded-lg text-lg font-medium shadow-md">
+                Entrar
+            </button>
+            <button onclick="showRegister()" class="text-sm text-gray-500 mt-4 underline">Ainda não tenho cadastro. Registrar</button>
+            <button onclick="showRoleSelection()" class="text-sm text-gray-500 mt-2 underline">Mudar Perfil</button>
+        </section>
+
+        <!-- 3. Tela de Cadastro (Inicial) -->
+        <section id="register-view-step1" class="p-6 hidden-view overflow-y-auto flex-grow">
+            <h2 class="text-2xl font-bold text-gray-800 mb-4 text-center">Cadastro de <span id="reg-role-title">Usuário</span></h2>
+            <div id="registration-form" class="space-y-4">
+                <input type="text" id="reg-nome" placeholder="Nome Completo" required>
+                <input type="email" id="reg-email" placeholder="E-mail" required>
+                <input type="password" id="reg-password" placeholder="Crie uma Senha (mín. 6 caracteres)" required>
+                
+                <div class="flex space-x-2">
+                    <!-- WhatsApp (DD e Número) -->
+                    <input type="tel" id="reg-whatsapp" placeholder="(91) 99999-9999" maxlength="15" required oninput="formatWhatsapp(this)">
+                </div>
+
+                <input type="text" id="reg-cpf" placeholder="CPF (somente números)" maxlength="14" required oninput="formatCpf(this)">
+                <input type="text" id="reg-endereco" placeholder="Endereço de Moradia" required>
+                
+                <p class="text-sm text-gray-600 font-semibold mt-4">Foto Facial (Perfil)</p>
+                <input type="file" id="reg-foto-facial" accept="image/*" class="w-full border p-2 rounded-lg">
+                
+                <p class="text-sm text-gray-600 font-semibold mt-4">Tipo de Conta: <span class="font-bold text-primary" id="reg-display-role">Passageiro</span></p>
+
+                <!-- Botão para Próxima Etapa -->
+                <button onclick="showNextRegistrationStep()" class="btn-primary w-full py-3 rounded-lg text-lg font-medium shadow-md">
+                    Continuar
+                </button>
+                <button onclick="showLogin()" class="text-sm text-gray-500 mt-4 underline w-full">Voltar ao Login</button>
+            </div>
+        </section>
+
+        <!-- 4. Tela de Cadastro (Condutor - Passo 2) -->
+        <section id="register-view-step2-driver" class="p-6 hidden-view overflow-y-auto flex-grow">
+            <h2 class="text-2xl font-bold text-gray-800 mb-4 text-center">Dados do Veículo (Condutor)</h2>
+            <div class="space-y-4">
+                <input type="text" id="reg-moto-modelo" placeholder="Modelo da Moto (Ex: Honda Titan 160)" required>
+                <input type="text" id="reg-moto-placa" placeholder="Placa da Moto (Ex: ABC1D23)" maxlength="7" required oninput="formatLicensePlate(this)">
+                
+                <p class="text-sm text-gray-600 font-semibold mt-4">CNH (Opcional - Deixe em branco se não tiver)</p>
+                <!-- CNH é opcional, o campo pode ficar em branco -->
+                <input type="text" id="reg-cnh" placeholder="Número da CNH" class="w-full">
+                
+                <button onclick="handleRegistration()" class="btn-primary w-full py-3 rounded-lg text-lg font-medium shadow-md">
+                    Finalizar Cadastro e Entrar
+                </button>
+                <button onclick="showView('register-view-step1')" class="text-sm text-gray-500 mt-4 underline w-full">Voltar</button>
+            </div>
+        </section>
+
+        <!-- 5. Tela Principal do App (Mapa) -->
+        <section id="main-app-view" class="hidden-view flex-grow relative overflow-hidden">
+            <!-- Mapa Leaflet/OSM -->
+            <div id="map"></div>
+            
+            <!-- Barra de Ações (Fica sobre o mapa) -->
+            <div id="action-bar" class="absolute bottom-0 left-0 right-0 p-4 bg-white shadow-2xl rounded-t-xl z-10 flex flex-col space-y-3">
+                <div id="user-info" class="flex items-center justify-between mb-2">
+                    <p class="text-sm text-gray-600">Logado como: <span id="user-role-display" class="font-bold text-primary"></span></p>
+                    <button onclick="handleLogout()" class="text-sm text-red-500 hover:text-red-700 font-medium">Sair</button>
+                </div>
+
+                <div id="passenger-controls" class="hidden">
+                    <h3 class="font-bold text-lg mb-2 text-gray-800">Chamar Moto Valdo</h3>
+                    <input type="text" id="origem-input" placeholder="Origem" class="w-full mb-2 p-2 border rounded-lg">
+                    <input type="text" id="destino-input" placeholder="Destino" class="w-full mb-4 p-2 border rounded-lg">
+                    <button onclick="requestRide()" class="btn-primary w-full py-3 rounded-lg text-lg font-medium shadow-md">
+                        Solicitar Corrida
+                    </button>
+                </div>
+
+                <div id="driver-controls" class="hidden">
+                    <h3 class="font-bold text-lg mb-2 text-gray-800">Status Condutor</h3>
+                    <p id="driver-status" class="text-center font-bold text-xl text-green-600 mb-4">ONLINE</p>
+                    <button id="toggle-status-btn" onclick="toggleDriverStatus()" class="bg-red-500 hover:bg-red-600 text-white w-full py-3 rounded-lg text-lg font-medium shadow-md">
+                        Ficar Offline
+                    </button>
+                    <!-- Área para mostrar corridas disponíveis (em tempo real) -->
+                    <div id="ride-offers" class="mt-4 p-3 bg-gray-100 rounded-lg max-h-48 overflow-y-auto space-y-2">
+                        <p class="text-sm text-gray-500 text-center">Nenhuma corrida pendente.</p>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Botão de Geolocalização (Flutuante) -->
+            <button id="locate-me-btn" class="absolute top-4 right-4 bg-white p-3 rounded-full shadow-lg z-10 hover:bg-gray-100 transition-colors" onclick="locateUser()">
+                <!-- Ícone de localização (usei SVG simples para não depender de libs externas) -->
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 text-primary" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
+                </svg>
+            </button>
+        </section>
+
+    </div>
+
+    <!-- Leaflet JS -->
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+        integrity="sha256-20n64yR6ssb0rP77I52S21d9R5R7b9b+7B1z6C97zE="
+        crossorigin=""></script>
+    
+    <!-- Firebase JS SDK -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, setDoc, getDoc, onSnapshot, collection, query, updateDoc, where, getDocs, deleteDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+        import { setLogLevel } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+        
+        // Ativa o log de debug para o Firestore
+        setLogLevel('Debug');
+
+        // Variáveis Globais de Firebase (Fornecidas pelo ambiente)
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'motovaldo-default-id';
+        const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : {};
+        const initialAuthToken = typeof __initial_auth_token !== 'undefined' ? __initial_auth_token : null;
+
+        let app, db, auth;
+        let map = null;
+        let userMarker = null;
+        let userRole = null;
+        let currentUserId = null;
+        let driversMarkers = {}; // Mapa de marcadores de condutores
+        let driverStatus = 'online';
+
+        // --- Funções de UI e Auxiliares ---
+        window.showView = (viewId) => {
+            document.querySelectorAll('#app-container section').forEach(section => {
+                section.classList.add('hidden-view');
+            });
+            const view = document.getElementById(viewId);
+            if (view) {
+                view.classList.remove('hidden-view');
+            }
+        };
+
+        window.selectRole = (role) => {
+            userRole = role;
+            document.getElementById('reg-role-title').textContent = role;
+            document.getElementById('reg-display-role').textContent = role;
+            showView('register-view-step1');
+        };
+
+        window.showLogin = () => {
+            showView('login-view');
+        };
+
+        window.showRegister = () => {
+            showView('role-view');
+        };
+        
+        window.showRoleSelection = () => {
+            showView('role-view');
+        }
+
+        window.showLoading = (text = 'Carregando...') => {
+            document.getElementById('loading-text').textContent = text;
+            document.getElementById('loading-modal').classList.remove('hidden-view');
+        };
+
+        window.hideLoading = () => {
+            document.getElementById('loading-modal').classList.add('hidden-view');
+        };
+
+        window.showMessage = (text) => {
+            document.getElementById('message-text').textContent = text;
+            document.getElementById('message-modal').classList.remove('hidden-view');
+        };
+
+        window.closeModal = () => {
+            document.getElementById('message-modal').classList.add('hidden-view');
+        };
+        
+        // --- Funções de Formatação (DDD, CPF, Placa) ---
+
+        window.formatWhatsapp = (input) => {
+            let value = input.value.replace(/\D/g, ''); // Remove tudo que não é dígito
+            if (value.length > 0) value = '(' + value;
+            if (value.length > 3) value = value.substring(0, 3) + ') ' + value.substring(3);
+            if (value.length > 10) value = value.substring(0, 10) + '-' + value.substring(10, 15);
+            input.value = value;
+        };
+        
+        window.formatCpf = (input) => {
+            let value = input.value.replace(/\D/g, ''); // Remove tudo que não é dígito
+            if (value.length > 3) value = value.substring(0, 3) + '.' + value.substring(3);
+            if (value.length > 7) value = value.substring(0, 7) + '.' + value.substring(7);
+            if (value.length > 11) value = value.substring(0, 11) + '-' + value.substring(11, 14);
+            input.value = value;
+        };
+
+        window.formatLicensePlate = (input) => {
+            let value = input.value.toUpperCase().replace(/[^A-Z0-9]/g, ''); // Apenas letras e números
+            if (value.length > 3) value = value.substring(0, 3) + value.substring(3, 4).toUpperCase() + value.substring(4);
+            input.value = value;
+        };
+
+
+        // --- Funções de Navegação e Cadastro ---
+
+        window.showNextRegistrationStep = () => {
+            // Validações básicas antes de prosseguir
+            const nome = document.getElementById('reg-nome').value.trim();
+            const email = document.getElementById('reg-email').value.trim();
+            const password = document.getElementById('reg-password').value.trim();
+            const whatsapp = document.getElementById('reg-whatsapp').value.trim();
+            const cpf = document.getElementById('reg-cpf').value.trim();
+            const endereco = document.getElementById('reg-endereco').value.trim();
+            const foto = document.getElementById('reg-foto-facial').files;
+            
+            if (!nome || !email || password.length < 6 || !whatsapp || !cpf || !endereco || foto.length === 0) {
+                showMessage('Preencha todos os campos obrigatórios (Nome, E-mail, Senha, WhatsApp, CPF, Endereço e Foto Facial).');
+                return;
+            }
+
+            if (userRole === 'Condutor') {
+                showView('register-view-step2-driver');
+            } else {
+                handleRegistration();
+            }
+        };
+
+        window.handleRegistration = async () => {
+            showLoading('Realizando cadastro...');
+
+            const nome = document.getElementById('reg-nome').value.trim();
+            const email = document.getElementById('reg-email').value.trim();
+            const password = document.getElementById('reg-password').value.trim();
+            const whatsapp = document.getElementById('reg-whatsapp').value.trim();
+            const cpf = document.getElementById('reg-cpf').value.replace(/\D/g, '');
+            const endereco = document.getElementById('reg-endereco').value.trim();
+            const fotoInput = document.getElementById('reg-foto-facial');
+            const fotoFile = fotoInput.files[0];
+            
+            // Simulação de upload de foto (na prática, usaria o Firebase Storage)
+            const fotoUrl = fotoFile ? `data:${fotoFile.type};base64,...` : 'placeholder_foto_url';
+
+            const userData = {
+                role: userRole,
+                nome: nome,
+                whatsapp: whatsapp,
+                endereco: endereco,
+                cpf: cpf,
+                fotoUrl: fotoUrl,
+                status: 'offline', // Padrão para condutor
+                plataforma: 'Van',
+                cidade: 'Monte Alegre, PA, Brasil'
+            };
+
+            if (userRole === 'Condutor') {
+                const modeloMoto = document.getElementById('reg-moto-modelo').value.trim();
+                const placaMoto = document.getElementById('reg-moto-placa').value.trim();
+                const cnh = document.getElementById('reg-cnh').value.trim(); // Opcional, pode ser vazio
+
+                if (!modeloMoto || !placaMoto) {
+                    hideLoading();
+                    showMessage('Condutores devem preencher o Modelo e a Placa da Moto.');
+                    return;
+                }
+
+                userData.modeloMoto = modeloMoto;
+                userData.placaMoto = placaMoto;
+                userData.cnh = cnh;
+            }
+
+            try {
+                // 1. Criação de Usuário com E-mail/Senha
+                const userCredential = await createUserWithEmailAndPassword(auth, email, password);
+                const userId = userCredential.user.uid;
+                
+                // 2. Salvar dados no Firestore no caminho específico do usuário
+                const userDocRef = doc(db, `/artifacts/${appId}/users/${userId}/user_data/profile`);
+                
+                await setDoc(userDocRef, userData);
+
+                hideLoading();
+                showMessage(`Cadastro de ${userRole} concluído com sucesso! Você será redirecionado para o login.`);
+                showLogin();
+            } catch (error) {
+                hideLoading();
+                console.error("Erro no cadastro:", error);
+                let errorMessage = 'Erro ao cadastrar. Tente novamente.';
+                if (error.code === 'auth/email-already-in-use') {
+                    errorMessage = 'Este e-mail já está em uso.';
+                } else if (error.code === 'auth/invalid-email') {
+                    errorMessage = 'E-mail inválido.';
+                }
+                showMessage(errorMessage);
+            }
+        };
+
+        window.handleLogin = async () => {
+            showLoading('Autenticando...');
+            const email = document.getElementById('login-email').value.trim();
+            const password = document.getElementById('login-password').value.trim();
+
+            if (!email || !password) {
+                hideLoading();
+                showMessage('Preencha E-mail e Senha.');
+                return;
+            }
+
+            try {
+                // 1. Autenticação
+                await signInWithEmailAndPassword(auth, email, password);
+                // onAuthStateChanged cuidará da navegação
+            } catch (error) {
+                hideLoading();
+                console.error("Erro no login:", error);
+                showMessage('Login falhou. Verifique seu e-mail e senha.');
+            }
+        };
+
+        window.handleLogout = async () => {
+            showLoading('Saindo...');
+            try {
+                await signOut(auth);
+                // onAuthStateChanged cuidará da navegação
+            } catch (error) {
+                hideLoading();
+                console.error("Erro ao sair:", error);
+                showMessage('Erro ao finalizar sessão.');
+            }
+        };
+
+        // --- Funções de Inicialização do Firebase e Auth ---
+
+        const initFirebase = async () => {
+            try {
+                app = initializeApp(firebaseConfig);
+                db = getFirestore(app);
+                auth = getAuth(app);
+                
+                // Tentativa de login com o token inicial (ambiente Canvas)
+                if (initialAuthToken) {
+                    await signInWithCustomToken(auth, initialAuthToken);
+                } else {
+                    await signInAnonymously(auth);
+                }
+
+                // Inicia o observador de estado de autenticação
+                onAuthStateChanged(auth, async (user) => {
+                    if (user) {
+                        currentUserId = user.uid;
+                        await loadUserProfile(currentUserId);
+                    } else {
+                        currentUserId = null;
+                        userRole = null;
+                        stopRealtimeListeners();
+                        // Volta para a tela inicial se deslogado
+                        showView('role-view'); 
+                        hideLoading();
+                    }
+                });
+
+            } catch (e) {
+                console.error("Erro ao inicializar Firebase:", e);
+                showMessage("Erro crítico: Falha ao inicializar o serviço de dados.");
+            }
+        };
+
+        const loadUserProfile = async (userId) => {
+            showLoading('Carregando perfil...');
+            try {
+                const userDocRef = doc(db, `/artifacts/${appId}/users/${userId}/user_data/profile`);
+                const docSnap = await getDoc(userDocRef);
+
+                if (docSnap.exists()) {
+                    const profile = docSnap.data();
+                    userRole = profile.role;
+                    driverStatus = profile.status || 'offline'; // Pega o status do condutor
+                    
+                    document.getElementById('user-role-display').textContent = userRole;
+
+                    initMap(); // Inicializa o mapa
+
+                    if (userRole === 'Condutor') {
+                        document.getElementById('passenger-controls').classList.add('hidden');
+                        document.getElementById('driver-controls').classList.remove('hidden');
+                        updateDriverUI(driverStatus);
+                    } else {
+                        document.getElementById('passenger-controls').classList.remove('hidden');
+                        document.getElementById('driver-controls').classList.add('hidden');
+                    }
+
+                    startRealtimeListeners();
+                    showView('main-app-view');
+                } else {
+                    // Usuário autenticado, mas sem perfil. Redireciona para o cadastro.
+                    showMessage('Perfil não encontrado. Por favor, complete o seu cadastro.');
+                    showView('role-view');
+                }
+            } catch (e) {
+                console.error("Erro ao carregar perfil:", e);
+                showMessage("Erro ao carregar seu perfil. Tente novamente.");
+                showView('login-view');
+            } finally {
+                hideLoading();
+            }
+        };
+
+
+        // --- Funções do Mapa e Geolocation (Leaflet/OSM) ---
+
+        const initMap = () => {
+            if (map) map.remove(); // Remove mapa existente
+            
+            // Centralizado em Monte Alegre, PA, Brasil (cidade mencionada pelo usuário)
+            const initialCoords = [-2.0125, -54.0672]; 
+
+            map = L.map('map').setView(initialCoords, 14);
+
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                maxZoom: 19,
+                attribution: '© OpenStreetMap - Moto Valdo'
+            }).addTo(map);
+
+            // Adiciona o marcador inicial (Placeholder)
+            userMarker = L.marker(initialCoords).addTo(map)
+                .bindPopup("Sua Localização.").openPopup();
+            
+            locateUser(); // Tenta obter a localização real
+        };
+
+        window.locateUser = () => {
+            showLoading('Obtendo sua localização...');
+            map.locate({ setView: true, maxZoom: 16, watch: false, enableHighAccuracy: true });
+        };
+        
+        map.on('locationfound', (e) => {
+            hideLoading();
+            const latlng = e.latlng;
+            userMarker.setLatLng(latlng).bindPopup("Você está aqui!").openPopup();
+            updateLocationInDB(latlng.lat, latlng.lng);
+            
+            // Sugere preencher Origem no Passageiro
+            if (userRole === 'Passageiro') {
+                 // Em um app real, faríamos um reverse geocoding para obter o endereço
+                 document.getElementById('origem-input').value = `Lat: ${latlng.lat.toFixed(4)}, Lon: ${latlng.lng.toFixed(4)}`;
+            }
+        });
+
+        map.on('locationerror', (e) => {
+            hideLoading();
+            console.error("Erro de Geolocalização:", e.message);
+            showMessage("Não foi possível obter sua localização. Usando localização padrão.");
+        });
+
+        // --- Funções de Persistência de Dados e Realtime ---
+        
+        // Atualiza a localização do usuário/condutor no banco
+        const updateLocationInDB = async (lat, lng) => {
+            if (!currentUserId || !userRole) return;
+            
+            const profileDocRef = doc(db, `/artifacts/${appId}/users/${currentUserId}/user_data/profile`);
+            
+            try {
+                await updateDoc(profileDocRef, {
+                    lat: lat,
+                    lng: lng,
+                    timestamp: new Date().getTime(),
+                    isOnline: driverStatus === 'online' ? true : false // Só relevante para condutores
+                });
+                console.log("Localização atualizada.");
+            } catch (e) {
+                console.error("Erro ao atualizar localização:", e);
+            }
+        };
+
+        // Listener de Condutores (Visível para o Passageiro)
+        let driversListener;
+        const startDriversListener = () => {
+             // Query para buscar apenas condutores online
+            const driversColRef = collection(db, `/artifacts/${appId}/users`);
+            const q = query(driversColRef, where("role", "==", "Condutor"), where("isOnline", "==", true));
+
+            driversListener = onSnapshot(q, (snapshot) => {
+                let currentDrivers = {};
+                snapshot.forEach((doc) => {
+                    const driver = doc.data();
+                    const driverId = doc.id;
+                    currentDrivers[driverId] = true;
+                    
+                    if (driver.lat && driver.lng) {
+                        const latlng = [driver.lat, driver.lng];
+                        
+                        // Icone customizado (simples) para condutores
+                        const customIcon = L.divIcon({
+                            className: 'driver-icon',
+                            html: 'M', // M de Moto Valdo ou Moto
+                            iconSize: [30, 30],
+                            iconAnchor: [15, 15]
+                        });
+
+                        if (driversMarkers[driverId]) {
+                            // Atualiza a posição do marcador existente
+                            driversMarkers[driverId].setLatLng(latlng);
+                        } else {
+                            // Cria um novo marcador
+                            driversMarkers[driverId] = L.marker(latlng, { icon: customIcon }).addTo(map)
+                                .bindPopup(`Condutor: ${driver.nome || 'Desconhecido'}<br>Moto: ${driver.modeloMoto || 'N/A'}`);
+                        }
+                    }
+                });
+
+                // Remove condutores que saíram do ar ou offline
+                Object.keys(driversMarkers).forEach(driverId => {
+                    if (!currentDrivers[driverId]) {
+                        map.removeLayer(driversMarkers[driverId]);
+                        delete driversMarkers[driverId];
+                    }
+                });
+            }, (error) => {
+                console.error("Erro no listener de Condutores:", error);
+            });
+        };
+        
+        // Listener de Corridas (Visível para o Condutor)
+        let ridesListener;
+        const startRidesListener = () => {
+             // Apenas corridas com status 'pending' para esta região (simulação)
+            const ridesColRef = collection(db, `/artifacts/${appId}/public/data/rides`);
+            const q = query(ridesColRef, where("status", "==", "pending"));
+            
+            ridesListener = onSnapshot(q, (snapshot) => {
+                const offersDiv = document.getElementById('ride-offers');
+                offersDiv.innerHTML = '';
+                
+                if (snapshot.empty) {
+                    offersDiv.innerHTML = '<p class="text-sm text-gray-500 text-center">Nenhuma corrida pendente.</p>';
+                }
+
+                snapshot.forEach((doc) => {
+                    const ride = doc.data();
+                    const rideId = doc.id;
+                    
+                    // Exibe a oferta no painel do condutor
+                    const offerHtml = `
+                        <div class="bg-white p-3 rounded-lg shadow border border-primary/20">
+                            <p class="font-semibold text-gray-800">Chamada de Passageiro</p>
+                            <p class="text-xs text-gray-600">Origem: ${ride.origem}</p>
+                            <p class="text-xs text-gray-600">Destino: ${ride.destino}</p>
+                            <button onclick="acceptRide('${rideId}')" class="btn-primary w-full mt-2 py-2 text-sm rounded-lg">Aceitar Corrida</button>
+                        </div>
+                    `;
+                    offersDiv.insertAdjacentHTML('beforeend', offerHtml);
+                });
+            }, (error) => {
+                console.error("Erro no listener de Corridas:", error);
+            });
+        };
+
+        const startRealtimeListeners = () => {
+            if (userRole === 'Passageiro') {
+                startDriversListener();
+            } else if (userRole === 'Condutor') {
+                startRidesListener();
+            }
+        };
+
+        const stopRealtimeListeners = () => {
+            if (driversListener) driversListener();
+            if (ridesListener) ridesListener();
+            // Limpa os marcadores
+            Object.values(driversMarkers).forEach(marker => map.removeLayer(marker));
+            driversMarkers = {};
+        };
+        
+        // --- Funções de Condutor (Driver) ---
+
+        const updateDriverUI = (status) => {
+            const statusText = document.getElementById('driver-status');
+            const toggleBtn = document.getElementById('toggle-status-btn');
+            
+            if (status === 'online') {
+                statusText.textContent = 'ONLINE';
+                statusText.className = 'text-center font-bold text-xl text-green-600 mb-4';
+                toggleBtn.textContent = 'Ficar Offline';
+                toggleBtn.className = 'bg-red-500 hover:bg-red-600 text-white w-full py-3 rounded-lg text-lg font-medium shadow-md';
+            } else {
+                statusText.textContent = 'OFFLINE';
+                statusText.className = 'text-center font-bold text-xl text-gray-500 mb-4';
+                toggleBtn.textContent = 'Ficar Online';
+                toggleBtn.className = 'btn-primary w-full py-3 rounded-lg text-lg font-medium shadow-md';
+            }
+        };
+        
+        window.toggleDriverStatus = async () => {
+            driverStatus = (driverStatus === 'online') ? 'offline' : 'online';
+            updateDriverUI(driverStatus);
+            showLoading(`Status: ${driverStatus === 'online' ? 'Online' : 'Offline'}...`);
+            
+            const profileDocRef = doc(db, `/artifacts/${appId}/users/${currentUserId}/user_data/profile`);
+            try {
+                await updateDoc(profileDocRef, {
+                    status: driverStatus,
+                    isOnline: driverStatus === 'online' ? true : false,
+                    // Se ficar offline, limpa a localização para não aparecer no mapa do passageiro
+                    ...(driverStatus === 'offline' && { lat: null, lng: null })
+                });
+                
+                if (driverStatus === 'online') {
+                    locateUser(); // Atualiza a localização ao ficar online
+                }
+                hideLoading();
+                showMessage(`Você agora está ${driverStatus.toUpperCase()}.`);
+            } catch (e) {
+                console.error("Erro ao alternar status:", e);
+                // Reverte o status em caso de erro
+                driverStatus = (driverStatus === 'online') ? 'offline' : 'online'; 
+                updateDriverUI(driverStatus);
+                hideLoading();
+                showMessage("Erro ao atualizar o status. Tente novamente.");
+            }
+        };
+
+        window.acceptRide = async (rideId) => {
+            showLoading('Aceitando corrida...');
+            const rideDocRef = doc(db, `/artifacts/${appId}/public/data/rides`, rideId);
+            
+            try {
+                await updateDoc(rideDocRef, {
+                    status: 'accepted',
+                    driverId: currentUserId,
+                    driverName: document.getElementById('user-role-display').textContent.split(' ')[1] // Pega o nome do usuário logado
+                });
+                hideLoading();
+                showMessage(`Corrida #${rideId} aceita! Navegue até o ponto de origem.`);
+                // Lógica de navegação ou chat seria adicionada aqui
+            } catch (e) {
+                hideLoading();
+                console.error("Erro ao aceitar corrida:", e);
+                showMessage("Erro ao aceitar a corrida.");
+            }
+        };
+
+        // --- Funções de Passageiro (Passenger) ---
+
+        window.requestRide = async () => {
+            const origem = document.getElementById('origem-input').value.trim();
+            const destino = document.getElementById('destino-input').value.trim();
+            
+            if (!origem || !destino) {
+                showMessage('Informe a origem e o destino para solicitar a corrida.');
+                return;
+            }
+
+            showLoading('Buscando condutores...');
+            
+            const ridesColRef = collection(db, `/artifacts/${appId}/public/data/rides`);
+            
+            try {
+                // Simulação de criação de uma nova corrida
+                await addDoc(ridesColRef, {
+                    passengerId: currentUserId,
+                    origem: origem,
+                    destino: destino,
+                    status: 'pending', // A ser aceita pelo condutor
+                    timestamp: new Date().getTime(),
+                    passengerLat: userMarker.getLatLng().lat,
+                    passengerLng: userMarker.getLatLng().lng
+                });
+                
+                hideLoading();
+                showMessage("Solicitação de corrida enviada! Aguardando um Condutor Moto Valdo aceitar.");
+                
+                // Em um app real, o passageiro esperaria por um listener para o status da corrida
+            } catch (e) {
+                hideLoading();
+                console.error("Erro ao solicitar corrida:", e);
+                showMessage("Erro ao solicitar a corrida.");
+            }
+        };
+
+        // Inicia a aplicação ao carregar a janela
+        window.onload = initFirebase;
+    </script>
+</body>
+</html>

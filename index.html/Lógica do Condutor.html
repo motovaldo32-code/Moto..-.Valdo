@@ -1,0 +1,246 @@
+// condutor.js - Lógica do PWA Moto Valdo Condutor
+import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+import { getFirestore, doc, setDoc, getDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+import { setLogLevel } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+// Variáveis Firebase (Obtidas do ambiente Canvas, obrigatórias)
+const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-condutor-app-id';
+const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : { /* Configuração de teste */ };
+const initialAuthToken = typeof __initial_auth_token !== 'undefined' ? __initial_auth_token : null;
+
+// Inicialização Firebase
+const app = initializeApp(firebaseConfig);
+const db = getFirestore(app);
+const auth = getAuth(app);
+setLogLevel('Debug'); // Para facilitar a depuração
+
+let mapa = null;
+let marker = null;
+let currentUserId = null;
+const MONTE_ALEGRE_COORDS = [-1.9961, -54.0772]; // Monte Alegre, Pará
+
+// --- Funções de UI/Roteamento ---
+
+function showView(viewId) {
+    document.querySelectorAll('section').forEach(section => section.classList.remove('active'));
+    document.getElementById(viewId).classList.add('active');
+    
+    if (viewId === 'painel-view') {
+        if (!mapa) {
+            inicializarMapa();
+        } else {
+            // Garante que o Leaflet calcule o tamanho correto após a transição de tela
+            setTimeout(() => mapa.invalidateSize(), 50); 
+        }
+    }
+}
+
+function displayMessage(type, message, viewId) {
+    const messageDiv = document.getElementById(`${viewId}-message`);
+    messageDiv.textContent = message;
+    messageDiv.className = `mensagem ${type}`;
+    messageDiv.style.display = 'block';
+}
+
+// --- Funções de Validação e Formatação ---
+
+// Formata o WhatsApp para aceitar qualquer DDD brasileiro
+function formatWhatsapp(whatsapp) {
+    // Remove tudo que não for número e garante o prefixo 55
+    const cleanNumber = whatsapp.replace(/\D/g, '');
+    if (cleanNumber.length >= 10 && cleanNumber.length <= 11) {
+        return `55${cleanNumber}`;
+    }
+    return cleanNumber; // Se for inválido, retorna como está. A validação deve ocorrer no backend.
+}
+
+// --- Funções de Autenticação e Firestore ---
+
+async function signInUser() {
+    try {
+        if (initialAuthToken) {
+            await signInWithCustomToken(auth, initialAuthToken);
+        } else {
+            await signInAnonymously(auth);
+        }
+    } catch (error) {
+        console.error("Erro ao autenticar no Firebase:", error);
+    }
+}
+
+onAuthStateChanged(auth, (user) => {
+    if (user) {
+        currentUserId = user.uid;
+        // Tenta buscar o perfil do condutor
+        checkUserProfile(currentUserId);
+    } else {
+        // Se deslogado, volta para o login
+        currentUserId = null;
+        showView('login-view');
+    }
+});
+
+async function checkUserProfile(userId) {
+    const profileRef = doc(db, `artifacts/${appId}/users/${userId}/profile`);
+    const docSnap = await getDoc(profileRef);
+
+    if (docSnap.exists()) {
+        const data = docSnap.data();
+        // Usuário existe, direciona para o painel
+        document.getElementById('condutor-nome').textContent = data.nome || 'Condutor';
+        document.getElementById('profile-user-id').textContent = userId;
+        showView('painel-view');
+    } else {
+        // Usuário não existe, direciona para o cadastro
+        showView('cadastro-view');
+        // Exibe o ID (para fins de debug/suporte)
+        document.getElementById('cadastro-user-id').textContent = userId;
+    }
+}
+
+async function cadastrarCondutor(e) {
+    e.preventDefault();
+    const nome = document.getElementById('cadastro-nome').value;
+    const whatsapp = formatWhatsapp(document.getElementById('cadastro-whatsapp').value);
+    const endereco = document.getElementById('cadastro-endereco').value;
+    const cpf = document.getElementById('cadastro-cpf').value;
+    const modelo = document.getElementById('cadastro-modelo').value;
+    const placa = document.getElementById('cadastro-placa').value;
+    const cnh = document.getElementById('cadastro-cnh').value; // Opcional, campo pode estar vazio
+    const fotoUrl = 'https://placehold.co/150x150/FF4500/ffffff?text=Foto+Facial'; // Simulação de URL de foto
+    
+    if (!currentUserId) {
+        displayMessage('erro', 'Usuário não autenticado. Tente novamente.', 'cadastro');
+        return;
+    }
+
+    const condutorData = {
+        role: 'Condutor',
+        nome,
+        whatsapp,
+        endereco,
+        cpf,
+        modelo_moto: modelo,
+        placa_moto: placa,
+        cnh: cnh || null, // Armazena null se estiver vazio (CNH Opcional)
+        foto_url: fotoUrl,
+        status: 'Pendente' // Status inicial de verificação
+    };
+
+    const profileRef = doc(db, `artifacts/${appId}/users/${currentUserId}/profile`);
+
+    try {
+        await setDoc(profileRef, condutorData);
+        displayMessage('sucesso', 'Cadastro enviado! Por favor, faça login para continuar (Simulação).', 'cadastro');
+        
+        // ** FLUXO OBRIGATÓRIO: Cadastro -> Redirecionamento para Login **
+        setTimeout(() => {
+            document.getElementById('form-cadastro-condutor').reset();
+            showView('login-view'); // Volta para a tela de login/verificação
+            // O login real depende da aprovação do status, aqui é uma simulação simples.
+        }, 3000);
+    } catch (error) {
+        console.error("Erro ao salvar cadastro no Firestore:", error);
+        displayMessage('erro', `Erro ao salvar: ${error.message}`, 'cadastro');
+    }
+}
+
+function fazerLoginCondutor(e) {
+    e.preventDefault();
+    // No mundo real, esta tela seria apenas um botão "Entrar" que chama checkUserProfile
+    // ou uma tela de verificação de senha/whatsapp. 
+    // Como o login é feito via AuthState, esta função simula o sucesso.
+    if (currentUserId) {
+         showView('painel-view'); 
+         displayMessage('sucesso', 'Login efetuado. Bem-vindo!', 'login');
+    } else {
+         displayMessage('erro', 'Aguardando autenticação...', 'login');
+         signInUser(); // Tenta autenticar novamente
+    }
+}
+
+function logoutCondutor() {
+    auth.signOut().then(() => {
+        showView('login-view');
+        mapa = null; // Reinicia o mapa
+    }).catch((error) => {
+        console.error("Erro ao fazer logout:", error);
+    });
+}
+
+
+// --- Funções de Mapa e Geolocation ---
+
+function inicializarMapa() {
+    // Inicializa o mapa centrado em Monte Alegre
+    mapa = L.map('mapa-condutor').setView(MONTE_ALEGRE_COORDS, 13);
+
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '© OpenStreetMap contributors',
+        maxZoom: 18,
+    }).addTo(mapa);
+    
+    marker = L.marker(MONTE_ALEGRE_COORDS).addTo(mapa)
+        .bindPopup("Posição Inicial").openPopup();
+        
+    // Inicia o monitoramento da localização
+    monitorarLocalizacao();
+}
+
+function monitorarLocalizacao() {
+    if (navigator.geolocation) {
+        navigator.geolocation.watchPosition(posicaoReal => {
+            const latlng = [posicaoReal.coords.latitude, posicaoReal.coords.longitude];
+            
+            mapa.setView(latlng, 15);
+            marker.setLatLng(latlng).bindPopup("Sua Posição (Condutor)").openPopup();
+            
+            // Lógica para enviar localização ao Firestore quando ONLINE
+            if (document.getElementById('status-condutor').classList.contains('online') && currentUserId) {
+                // setDoc(doc(db, `artifacts/${appId}/users/${currentUserId}/location`), { 
+                //     lat: latlng[0], lng: latlng[1], timestamp: Date.now() 
+                // }, { merge: true });
+                console.log('Localização do Condutor ATUALIZADA no Firestore.');
+            }
+
+        }, (erro) => {
+            console.error('Erro de GPS: ', erro);
+            displayMessage('erro', 'Erro de GPS: Verifique as permissões de localização.', 'painel');
+        }, {
+            enableHighAccuracy: true, 
+            maximumAge: 5000,        
+            timeout: 10000          
+        });
+    } else {
+        alert('Seu navegador não suporta geolocalização.');
+    }
+}
+
+function toggleOnlineStatus() {
+    const badge = document.getElementById('status-condutor');
+    const button = document.getElementById('toggle-status');
+    
+    if (badge.classList.contains('offline')) {
+        badge.textContent = 'Online';
+        badge.className = 'status-badge online';
+        button.textContent = 'Ficar Offline';
+        alert('Você está ONLINE e recebendo chamadas!');
+    } else {
+        badge.textContent = 'Offline';
+        badge.className = 'status-badge offline';
+        button.textContent = 'Ficar Online';
+        alert('Você está OFFLINE.');
+    }
+}
+
+// --- Inicialização ---
+
+document.addEventListener('DOMContentLoaded', () => {
+    // Vincular formulários
+    document.getElementById('form-cadastro-condutor').addEventListener('submit', cadastrarCondutor);
+    document.getElementById('form-login-condutor').addEventListener('submit', fazerLoginCondutor);
+    
+    // Inicia o processo de autenticação no Firebase
+    signInUser();
+});

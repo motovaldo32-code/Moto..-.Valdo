@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Moto Valdo Condutor</title>
+    
+    <!-- Links PWA e Assets -->
+    <link rel="manifest" href="manifest.json">
+    <meta name="theme-color" content="#FF4500">
+    <link rel="apple-touch-icon" href="assets/Icon.152.png"> 
+    <link rel="icon" href="assets/Favicon.png" type="image/png">
+    
+    <!-- Links CSS e Leaflet -->
+    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css" />
+    
+</head>
+<body>
+
+    <header>
+        <img src="assets/Icon. 512.jpg" onerror="this.src='https://placehold.co/40x40/FF4500/ffffff?text=MV'" alt="Logo Moto Valdo" class="logo-app">
+        <h1>Moto Valdo Condutor</h1>
+    </header>
+
+    <main class="container">
+        
+        <!-- 1. TELA DE LOGIN/VERIFICAÇÃO -->
+        <section id="login-view" class="active">
+            <h2>Acesso do Condutor</h2>
+            <form id="form-login-condutor">
+                <div id="login-message" class="mensagem erro" style="display:none;"></div>
+
+                <p>Usuário autenticado: <span id="current-user-id-login">...</span></p>
+                <p>Clique abaixo para entrar no Painel se o cadastro for aprovado (Simulação).</p>
+                
+                <button type="submit">Entrar no Painel</button>
+                <p class="link-switch">
+                    Não tem cadastro? Você será redirecionado automaticamente.
+                </p>
+            </form>
+        </section>
+        
+        <!-- 2. TELA DE CADASTRO -->
+        <section id="cadastro-view">
+            <h2>Cadastro Condutor</h2>
+            <div id="cadastro-message" class="mensagem sucesso" style="display:none;"></div>
+            <p style="font-size: 0.8rem; text-align: center;">Seu ID de Usuário: <span id="cadastro-user-id">...</span></p>
+
+            <form id="form-cadastro-condutor">
+                
+                <label for="cadastro-nome">Nome Completo:</label>
+                <input type="text" id="cadastro-nome" required>
+
+                <label for="cadastro-whatsapp">WhatsApp (DDD + Número):</label>
+                <input type="tel" id="cadastro-whatsapp" placeholder="(93) 9XXXX-XXXX" required>
+
+                <label for="cadastro-endereco">Endereço de Moradia:</label>
+                <textarea id="cadastro-endereco" rows="2" required></textarea>
+
+                <label for="cadastro-cpf">CPF:</label>
+                <input type="text" id="cadastro-cpf" required>
+
+                <label for="cadastro-modelo">Modelo da Moto:</label>
+                <input type="text" id="cadastro-modelo" required>
+
+                <label for="cadastro-placa">Placa da Moto:</label>
+                <input type="text" id="cadastro-placa" placeholder="ABC-1234" required>
+                
+                <label for="cadastro-cnh">CNH (Opcional - Deixe em branco se não tiver):</label>
+                <input type="text" id="cadastro-cnh"> 
+                
+                <!-- O campo Foto Facial será tratado como upload após a aprovação do cadastro no mundo real. -->
+                
+                <button type="submit">Enviar Cadastro e Aguardar Aprovação</button>
+            </form>
+        </section>
+
+        <!-- 3. TELA DO PAINEL DO CONDUTOR -->
+        <section id="painel-view">
+            <h2>Bem-vindo, <span id="condutor-nome">Condutor!</span></h2>
+            <p style="font-size: 0.7rem; color:#666; margin-top: -10px;">ID do Condutor: <span id="profile-user-id">...</span></p>
+            
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px;">
+                <span id="status-condutor" class="status-badge offline">Offline</span>
+                <button id="toggle-status" onclick="toggleOnlineStatus()" style="width: 55%; padding: 10px;">Ficar Online</button>
+            </div>
+            
+            <p>Sua Posição em tempo real (Monte Alegre - PA):</p>
+            <div id="mapa-condutor"></div>
+
+            <button onclick="logoutCondutor()" style="margin-top: 15px; background-color: var(--error-color);">
+                Sair
+            </button>
+        </section>
+
+    </main>
+
+    <!-- Scripts -->
+    <script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+    <script type="module" src="condutor.js"></script>
+</body>
+</html>
